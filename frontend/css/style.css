@@ -142,6 +142,20 @@ body {
     box-shadow: 0 2px 6px rgba(0, 0, 0, 0.10);
 }
 
+.tool-button[hidden] {
+    display: none;
+}
+
+#map-edit-status:not(:empty) {
+    max-width: 16rem;
+    padding: 8px;
+    border-radius: 8px;
+    background: white;
+    color: #333;
+    font-size: 14px;
+    pointer-events: none;
+}
+
 .tool-button:hover {
     background: #f3f4f6;
 }
@@ -298,6 +312,14 @@ body {
 
 .map-zone {
     cursor: pointer;
+}
+
+.editing-map .map-zone {
+    cursor: move;
+}
+
+.editing-map .zone-tags-layer {
+    visibility: hidden;
 }
 
 .zone-rectangle {
