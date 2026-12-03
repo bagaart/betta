@@ -29,25 +29,11 @@ export function renderZones(svg, zones, onZoneSelected) {
 
         rectangle.classList.add("zone-rectangle");
 
-        rectangle.setAttribute("x", zone.shape.x);
-        rectangle.setAttribute("y", zone.shape.y);
-        rectangle.setAttribute("width", zone.shape.width);
-        rectangle.setAttribute("height", zone.shape.height);
 
         // Название зоны
         const label = document.createElementNS(SVG_NS, "text");
 
         label.classList.add("zone-label");
-
-        label.setAttribute(
-            "x",
-            zone.shape.x + zone.shape.width / 2
-        );
-
-        label.setAttribute(
-            "y",
-            zone.shape.y + zone.shape.height / 2
-        );
 
         label.setAttribute("text-anchor", "middle");
         label.setAttribute("dominant-baseline", "middle");
@@ -56,6 +42,12 @@ export function renderZones(svg, zones, onZoneSelected) {
 
         group.appendChild(rectangle);
         group.appendChild(label);
+
+        const handle = document.createElementNS(SVG_NS, "circle");
+        handle.classList.add("zone-resize-handle");
+        handle.setAttribute("r", "0.13");
+        group.appendChild(handle);
+        updateZoneShape(group, zone.shape);
 
         // Выбор зоны
         group.addEventListener("click", event => {
@@ -75,13 +67,27 @@ export function renderZones(svg, zones, onZoneSelected) {
 }
 
 
-function selectZone(svg, zone) {
+export function updateZoneShape(group, { x, y, width, height }) {
+    const rectangle = group.querySelector(".zone-rectangle");
+    for (const [attribute, value] of Object.entries({ x, y, width, height })) {
+        rectangle.setAttribute(attribute, value);
+    }
+    const label = group.querySelector(".zone-label");
+    label.setAttribute("x", x + width / 2);
+    label.setAttribute("y", y + height / 2);
+    const handle = group.querySelector(".zone-resize-handle");
+    handle.setAttribute("cx", x + width);
+    handle.setAttribute("cy", y + height);
+}
+
+
+export function selectZone(svg, zone) {
     clearZoneSelection(svg);
 
     selectedZone = zone;
 
     const group = svg.querySelector(
-        `.map-zone[data-zone-id="${zone.id}"]`
+        `.map-zone[data-zone-id="${CSS.escape(zone.id)}"]`
     );
 
     if (group) {

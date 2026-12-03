@@ -1,7 +1,7 @@
 import {
     getMap,
     getMapSvg,
-    getZones
+    getLayout
 } from "./api.js";
 
 import {
@@ -58,6 +58,9 @@ let selectedTagId = null;
  * Обновляет содержимое боковой панели.
  */
 function refreshSidebar() {
+    if (document.querySelector(".editing-map")) {
+        return;
+    }
     updateSidebar({
         zone: selectedZone,
         tags: latestTags,
@@ -81,9 +84,9 @@ async function init() {
         }
 
         // Загружаем данные карты и зоны
-        const [mapData, zones] = await Promise.all([
+        const [mapData, layout] = await Promise.all([
             getMap(),
-            getZones()
+            getLayout()
         ]);
 
         // Загружаем SVG
@@ -100,17 +103,21 @@ async function init() {
         initMapDragging();
 
         // Отображаем зоны
-        function showZones(currentZones) {
+        function showZones(currentZones, onZoneSelected) {
             selectedZone = null;
+            clearTagSelection();
             clearZoneSidebar();
             renderZones(svg, currentZones, zone => {
+                if (onZoneSelected) {
+                    onZoneSelected(zone);
+                    return;
+                }
                 selectedZone = zone;
                 refreshSidebar();
             });
         }
 
-        showZones(zones);
-        initMapEditor(svg, showZones);
+        initMapEditor(svg, showZones, layout);
 
         // Подключаем получение меток
         connectTags(
@@ -136,7 +143,7 @@ async function init() {
         const mapViewport = document.querySelector(".map-viewport");
 
         mapViewport.addEventListener("click", event => {
-            if (!event.target.closest(".map-zone")) {
+            if (!svg.classList.contains("editing-map") && !event.target.closest(".map-zone")) {
                 clearZoneSelection(svg);
 
                 selectedZone = null;
