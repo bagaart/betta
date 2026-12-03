@@ -127,24 +127,26 @@ function handleMessage(rawData) {
 }
 
 
-/**
- * Обновляет плашки меток внутри соответствующих зон.
- */
+
 function renderTags() {
     if (!currentSvg) {
         return;
     }
 
-    // Удаляем предыдущие слои плашек.
-    currentSvg.querySelectorAll(".zone-tags-layer").forEach(layer => {
-        layer.remove();
-    });
+    // Удаляем предыдущие слои обоих типов меток.
+    currentSvg.querySelectorAll(
+        ".zone-tags-layer, .coordinate-tags-layer"
+    ).forEach(layer => layer.remove());
 
-    // Группируем метки по зонам.
+    // Зональные метки — оставляем прежнюю логику.
     const tagsByZone = new Map();
 
     for (const tag of tags.values()) {
-        if (!tag.zone_id) {
+        const isZoneTag =
+            tag.mode === "zone" ||
+            (!tag.mode && tag.zone_id);
+
+        if (!isZoneTag || !tag.zone_id) {
             continue;
         }
 
@@ -155,7 +157,6 @@ function renderTags() {
         tagsByZone.get(tag.zone_id).push(tag);
     }
 
-    // Создаём плашки внутри каждой зоны.
     for (const [zoneId, zoneTags] of tagsByZone) {
         const zoneGroup = currentSvg.querySelector(
             `.map-zone[data-zone-id="${CSS.escape(zoneId)}"]`
@@ -164,9 +165,6 @@ function renderTags() {
         if (!zoneGroup) {
             continue;
         }
-
-        const layer = document.createElementNS(SVG_NS, "g");
-        layer.classList.add("zone-tags-layer");
 
         const rectangle = zoneGroup.querySelector(".zone-rectangle");
 
@@ -190,6 +188,9 @@ function renderTags() {
         const startX = zoneX + (zoneWidth - totalWidth) / 2;
         const badgeY = zoneY + zoneHeight - badgeHeight - 0.15;
 
+        const layer = document.createElementNS(SVG_NS, "g");
+        layer.classList.add("zone-tags-layer");
+
         zoneTags.forEach((tag, index) => {
             const badge = createTagBadge(
                 tag,
@@ -204,6 +205,96 @@ function renderTags() {
 
         zoneGroup.appendChild(layer);
     }
+
+    // Координатные метки — отображаем по реальным координатам.
+    const coordinateTags = Array.from(tags.values()).filter(tag =>
+        tag.mode === "coordinates" &&
+        Number.isFinite(tag.x) &&
+        Number.isFinite(tag.y)
+    );
+
+    if (coordinateTags.length > 0) {
+        const layer = document.createElementNS(SVG_NS, "g");
+        layer.classList.add("coordinate-tags-layer");
+
+        for (const tag of coordinateTags) {
+            layer.appendChild(createCoordinateTag(tag));
+        }
+
+        // Добавляем поверх остальных элементов карты.
+        currentSvg.appendChild(layer);
+    }
+}
+
+
+/**
+ * Создаёт маркер координатной метки.
+ */
+function createCoordinateTag(tag) {
+    const group = document.createElementNS(SVG_NS, "g");
+
+    group.classList.add(
+        "tag-marker",
+        "coordinate-tag-marker"
+    );
+
+    group.dataset.tagId = tag.tag_id;
+    group.style.cursor = "pointer";
+    group.setAttribute("pointer-events", "all");
+
+    group.classList.toggle(
+        "selected",
+        selectedTagId === tag.tag_id
+    );
+
+    group.classList.toggle(
+        "lost",
+        tag.status === "lost"
+    );
+
+    // Перемещаем маркер в рассчитанную точку.
+    group.setAttribute(
+        "transform",
+        `translate(${tag.x} ${tag.y})`
+    );
+
+    // Внешний круг — область выделения.
+    const halo = document.createElementNS(SVG_NS, "circle");
+    halo.classList.add("coordinate-tag-halo");
+    halo.setAttribute("cx", "0");
+    halo.setAttribute("cy", "0");
+    halo.setAttribute("r", "0.32");
+
+    // Основная точка метки.
+    const point = document.createElementNS(SVG_NS, "circle");
+    point.classList.add("coordinate-tag-point");
+    point.setAttribute("cx", "0");
+    point.setAttribute("cy", "0");
+    point.setAttribute("r", "0.17");
+
+    // Подпись над маркером.
+    const label = document.createElementNS(SVG_NS, "text");
+    label.classList.add("coordinate-tag-label");
+
+    label.setAttribute("x", "0");
+    label.setAttribute("y", "-0.42");
+    label.setAttribute("text-anchor", "middle");
+    label.setAttribute("font-size", "0.22");
+    label.setAttribute("font-weight", "600");
+    label.setAttribute("pointer-events", "none");
+
+    label.textContent = tag.tag_id;
+
+    group.appendChild(halo);
+    group.appendChild(point);
+    group.appendChild(label);
+
+    group.addEventListener("click", event => {
+        event.stopPropagation();
+        selectTag(tag.tag_id);
+    });
+
+    return group;
 }
 
 

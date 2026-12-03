@@ -705,3 +705,145 @@ body {
     font-weight: 600;
 }
 
+
+/* ========================================
+   COORDINATE TAGS
+   ======================================== */
+
+/* Слой координатных меток */
+.coordinate-tags-layer {
+    pointer-events: none;
+}
+
+/* Сам маркер */
+.coordinate-tag-marker {
+    pointer-events: all;
+    cursor: pointer;
+}
+
+/* Внешняя область маркера */
+.coordinate-tag-halo {
+    fill: #3b82f6;
+    fill-opacity: 0.15;
+    stroke: #2563eb;
+    stroke-width: 0.045;
+}
+
+/* Центральная точка */
+.coordinate-tag-point {
+    fill: #2563eb;
+    stroke: white;
+    stroke-width: 0.06;
+}
+
+/* Подпись */
+.coordinate-tag-label {
+    fill: #1e3a8a;
+    stroke: white;
+    stroke-width: 0.06;
+    paint-order: stroke;
+    pointer-events: none;
+}
+
+/* Выбранная метка */
+.coordinate-tag-marker.selected .coordinate-tag-halo {
+    fill: #f59e0b;
+    fill-opacity: 0.3;
+    stroke: #d97706;
+    stroke-width: 0.07;
+}
+
+.coordinate-tag-marker.selected .coordinate-tag-point {
+    fill: #d97706;
+}
+
+/* Потерянная метка */
+.coordinate-tag-marker.lost .coordinate-tag-halo {
+    fill: #9ca3af;
+    fill-opacity: 0.15;
+    stroke: #6b7280;
+}
+
+.coordinate-tag-marker.lost .coordinate-tag-point {
+    fill: #9ca3af;
+}
+
+.coordinate-tag-marker.lost .coordinate-tag-label {
+    fill: #6b7280;
+}
+
+/* Не показываем метки во время редактирования карты */
+.editing-map .coordinate-tags-layer {
+    visibility: hidden;
+}
+
+/* Сворачивание панели управления */
+
+.map-toolbar {
+    position: relative;
+    transition: padding 0.2s ease;
+}
+
+.map-toolbar.collapsed > :not(#toolbar-toggle) {
+    display: none !important;
+}
+
+.map-toolbar.collapsed {
+    padding: 6px;
+    width: fit-content;
+    min-width: 0;
+}
+
+.toolbar-toggle {
+    flex-shrink: 0;
+}
+
+/* Компактная панель управления */
+
+.map-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    width: fit-content;
+    max-width: calc(100% - 20px);
+    height: fit-content;
+    gap: 8px;
+    z-index: 100;
+    justify-content: flex-start;
+}
+
+.map-toolbar:not(.collapsed) {
+    position: absolute;
+    top: 10px;
+    left: 10px;
+    padding: 10px;
+    background: rgba(255, 255, 255, 0.95);
+    border-radius: 10px;
+    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.15);
+}
+
+.map-toolbar.collapsed {
+    position: absolute;
+    top: 10px;
+    left: 10px;
+    width: fit-content;
+    padding: 6px;
+}
+
+/* Выравнивание элементов раскрытого тулбара */
+
+.map-toolbar:not(.collapsed) {
+    justify-content: flex-start !important;
+    align-items: center;
+}
+
+.map-toolbar:not(.collapsed) > * {
+    flex: 0 0 auto;
+    width: auto;
+    margin-left: 0;
+    margin-right: 0;
+}
+
+.map-toolbar:not(.collapsed) #toolbar-toggle {
+    margin-right: 0;
+}

@@ -183,7 +183,26 @@ function createTagItem(tag) {
     details.classList.add("sidebar-tag-details");
 
     addInfoRow(details, "ID", tag.tag_id);
-    addInfoRow(details, "Зона", tag.zone_name || tag.zone_id || "Не определена");
+
+    addInfoRow(
+        details,
+        "Режим",
+        tag.mode === "coordinates"
+            ? "Координатный"
+            : "Зональный"
+    );
+
+    if (tag.mode === "coordinates") {
+        addInfoRow(details, "X", tag.x?.toFixed(2) ?? "Нет данных");
+        addInfoRow(details, "Y", tag.y?.toFixed(2) ?? "Нет данных");
+    } else {
+        addInfoRow(
+            details,
+            "Зона",
+            tag.zone_name || tag.zone_id || "Не определена"
+        );
+    }
+
     addInfoRow(details, "Статус", tag.status || "Неизвестен");
 
     item.appendChild(details);
