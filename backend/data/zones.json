@@ -15,8 +15,8 @@
     "name": "Стол №2",
     "shape": {
       "type": "rectangle",
-      "x": 7.0,
-      "y": 1.0,
+      "x": 1.0,
+      "y": 6.0,
       "width": 4.0,
       "height": 3.0
     }
@@ -27,7 +27,7 @@
     "shape": {
       "type": "rectangle",
       "x": 13.0,
-      "y": 1.0,
+      "y": 6.0,
       "width": 4.0,
       "height": 3.0
     }
@@ -38,7 +38,7 @@
     "shape": {
       "type": "rectangle",
       "x": 13.0,
-      "y": 6.0,
+      "y": 1.0,
       "width": 4.0,
       "height": 3.0
     }

@@ -9,12 +9,19 @@ from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse
 
 from backend.config import AppConfig
-from backend.models import Scanner
+from backend.models import (
+    Scanner,
+    PositioningModeRequest,
+    PositioningModeResponse,
+)
 from backend.mqtt import MQTTAdapter
+from backend.positioning.positioning_manager import PositioningManager
 from backend.positioning.zone_positioner import ZonePositioner
 from backend.services.detection_service import DetectionService
 from backend.storage.map_layout import LayoutConflict, LayoutUpdate, MapLayout
 from backend.storage.tag_storage import TagStore
+from backend.positioning.measurement_buffer import MeasurementBuffer
+from backend.positioning.trilateration_positioner import TrilaterationPositioner
 
 logging.basicConfig(
     level=logging.INFO,
@@ -29,13 +36,6 @@ DATA_DIR = BASE_DIR / 'data'
 FRONTEND_DIR = BASE_DIR.parent / "frontend"
 MAP_WIDTH = 20
 MAP_HEIGHT = 10
-
-print("========== PATH CHECK ==========")
-print("MAIN FILE:", Path(__file__).resolve())
-print("FRONTEND DIR:", FRONTEND_DIR.resolve())
-print("CSS FILE:", (FRONTEND_DIR / "css" / "style.css").resolve())
-print("CSS EXISTS:", (FRONTEND_DIR / "css" / "style.css").exists())
-print("================================")
 
 def load_config() -> AppConfig:
     with open(DATA_DIR / 'scanners.json', encoding="utf-8") as f:
@@ -63,15 +63,30 @@ async def lifespan(app: FastAPI):
     config = load_config()
     app.state.map_layout = MapLayout(DATA_DIR / "map_layout.sqlite3")
 
-    positioner = ZonePositioner(
+    zone_positioner = ZonePositioner(
         zones=config.zones,
         mappings=config.mappings,
+    )
+
+    measurement_buffer = MeasurementBuffer()
+
+    trilateration_positioner = TrilaterationPositioner(
+        scanners=config.scanners,
+        measurement_buffer=measurement_buffer,
+    )
+
+    positioning_manager = PositioningManager(
+        positioners={
+            "zone": zone_positioner,
+            "trilateration": trilateration_positioner,
+        },
+        initial_mode="zone",
     )
 
     tag_store = TagStore()
 
     detection_service = DetectionService(
-        positioner=positioner,
+        positioner=positioning_manager,
         tag_store=tag_store,
     )
 
@@ -81,6 +96,7 @@ async def lifespan(app: FastAPI):
 
     app.state.config = config
     app.state.tag_store = tag_store
+    app.state.positioning_manager = positioning_manager
 
     mqtt_task = asyncio.create_task(mqtt_adapter.run())
     cleanup_task = asyncio.create_task(cleanup_loop(tag_store))
@@ -205,4 +221,35 @@ async def style():
 async def javascript(filename: str):
     return FileResponse(
         FRONTEND_DIR / "js" / filename,
+    )
+
+@app.get(
+    "/api/positioning/mode",
+    response_model=PositioningModeResponse,
+)
+async def get_positioning_mode():
+    manager: PositioningManager = app.state.positioning_manager
+
+    return PositioningModeResponse(
+        mode=manager.mode,
+        available_modes=list(manager.positioners.keys()),
+    )
+
+@app.post(
+    "/api/positioning/mode",
+    response_model=PositioningModeResponse,
+)
+async def set_positioning_mode(request: PositioningModeRequest):
+    manager: PositioningManager = app.state.positioning_manager
+
+    manager.set_mode(request.mode)
+
+    logger.info(
+        "Positioning mode changed to: %s",
+        manager.mode,
+    )
+
+    return PositioningModeResponse(
+        mode=manager.mode,
+        available_modes=list(manager.positioners.keys()),
     )
