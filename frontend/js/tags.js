@@ -162,7 +162,6 @@ function renderTags() {
         );
 
         if (!zoneGroup) {
-            console.warn(`Не найдена зона для меток: ${zoneId}`);
             continue;
         }
 

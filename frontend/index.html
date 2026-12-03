@@ -16,8 +16,9 @@
         <!-- Карта -->
         <main class="map-panel">
 
-            <!-- Панель управления -->
+            <!-- Панель управления масштабом -->
             <div class="map-toolbar">
+                <select id="map-floor" aria-label="Этаж" disabled></select>
                 <div class="positioning-control">
                     <label for="positioning-mode">
                         Режим позиционирования:
@@ -37,6 +38,15 @@
                 </button>
                 <button id="edit-map" class="tool-button reset-button" type="button" disabled>
                     Редактировать карту
+                </button>
+                <button id="add-map-floor" class="tool-button reset-button" type="button" hidden>
+                    Добавить этаж
+                </button>
+                <button id="edit-floor-outline" class="tool-button reset-button" type="button" hidden>
+                    Изменить контур
+                </button>
+                <button id="add-map-table" class="tool-button reset-button" type="button" hidden>
+                    Добавить стол
                 </button>
                 <button id="save-map" class="tool-button reset-button" type="button" hidden>
                     Сохранить
@@ -61,6 +71,19 @@
                 <h2>Информация</h2>
             </div>
 
+            <section id="floor-outline-editor" class="sidebar-content" hidden>
+                <label for="floor-name">Название этажа</label>
+                <input id="floor-name" type="text" autocomplete="off">
+                <p>Перетащите угол на карте. Новый угол появится на ребре после выбранного.</p>
+                <button id="add-floor-corner" type="button">Добавить угол</button>
+                <button id="delete-floor-corner" type="button">Удалить угол</button>
+            </section>
+            <section id="map-table-editor" class="sidebar-content" hidden>
+                <label for="map-table-name">Название стола</label>
+                <input id="map-table-name" type="text" autocomplete="off">
+                <p id="map-table-binding"></p>
+                <button id="delete-map-table" type="button">Удалить стол</button>
+            </section>
             <div class="sidebar-content" id="sidebar-content">
             </div>
 

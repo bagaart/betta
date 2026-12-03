@@ -513,6 +513,76 @@ body {
     font-size: 13px;
 }
 
+.zone-resize-handle {
+    display: none;
+}
+
+.editing-map .map-zone.selected .zone-resize-handle {
+    display: block;
+    fill: #2563eb;
+    stroke: white;
+    stroke-width: 0.035;
+    cursor: nwse-resize;
+}
+
+#map-table-editor[hidden],
+#sidebar-content[hidden] {
+    display: none;
+}
+
+#map-table-name {
+    display: block;
+    width: 100%;
+    margin-top: 6px;
+    padding: 8px;
+    box-sizing: border-box;
+    font: inherit;
+}
+
+#map-floor {
+    max-width: 10rem;
+    padding: 8px;
+    border: 1px solid #d1d5db;
+    border-radius: 8px;
+    background: white;
+    font: inherit;
+}
+
+.floor-outline {
+    fill: #f5f5f5;
+    stroke: #222;
+    stroke-width: 0.05;
+}
+
+.editing-outline .zones-layer,
+.saving-map .floor-vertex {
+    pointer-events: none;
+}
+
+.floor-vertex {
+    cursor: move;
+    fill: white;
+    stroke: #2563eb;
+    stroke-width: 0.06;
+}
+
+.floor-vertex.selected {
+    fill: #2563eb;
+}
+
+#floor-outline-editor[hidden] {
+    display: none;
+}
+
+#floor-name {
+    display: block;
+    width: 100%;
+    margin-top: 6px;
+    padding: 8px;
+    box-sizing: border-box;
+    font: inherit;
+}
+
 
 /* ========================================
    POSITIONING MODE CONTROL
