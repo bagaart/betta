@@ -705,3 +705,9 @@ body {
     font-weight: 600;
 }
 
+.scanner-admin-link {
+    margin-left: auto;
+    padding-left: 8px;
+    color: #165b54;
+    font-size: 14px;
+}
