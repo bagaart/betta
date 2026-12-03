@@ -29,3 +29,34 @@ export async function getZones() {
 
     return response.json();
 }
+
+export async function getPositioningMode() {
+    const response = await fetch("/api/positioning/mode");
+
+    if (!response.ok) {
+        throw new Error(
+            `Не удалось получить режим позиционирования: ${response.status}`
+        );
+    }
+
+    return response.json();
+}
+
+
+export async function setPositioningMode(mode) {
+    const response = await fetch("/api/positioning/mode", {
+        method: "POST",
+        headers: {
+            "Content-Type": "application/json"
+        },
+        body: JSON.stringify({ mode })
+    });
+
+    if (!response.ok) {
+        throw new Error(
+            `Не удалось изменить режим позиционирования: ${response.status}`
+        );
+    }
+
+    return response.json();
+}

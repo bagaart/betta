@@ -16,8 +16,20 @@
         <!-- Карта -->
         <main class="map-panel">
 
-            <!-- Панель управления масштабом -->
+            <!-- Панель управления -->
             <div class="map-toolbar">
+                <div class="positioning-control">
+                    <label for="positioning-mode">
+                        Режим позиционирования:
+                    </label>
+
+                    <select id="positioning-mode">
+                        <option value="zone">Зональный режим</option>
+                        <option value="trilateration">Трилатерация</option>
+                    </select>
+
+                    <span id="positioning-status" role="status"></span>
+                </div>
                 <button id="zoom-in" class="tool-button" title="Увеличить">+</button>
                 <button id="zoom-out" class="tool-button" title="Уменьшить">−</button>
                 <button id="zoom-reset" class="tool-button reset-button" title="Сбросить масштаб">

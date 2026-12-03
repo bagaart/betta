@@ -512,3 +512,126 @@ body {
     padding: 8px 0;
     font-size: 13px;
 }
+
+
+/* ========================================
+   POSITIONING MODE CONTROL
+   ======================================== */
+
+.positioning-control {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 190px;
+    padding: 10px 12px;
+    border: 1px solid #d1d5db;
+    border-radius: 10px;
+    background: rgba(255, 255, 255, 0.96);
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.10);
+}
+
+.positioning-control label {
+    color: #475569;
+    font-size: 12px;
+    font-weight: 600;
+}
+
+.positioning-control select {
+    width: 100%;
+    height: 36px;
+    padding: 0 32px 0 10px;
+    border: 1px solid #cbd5e1;
+    border-radius: 7px;
+    background: #fff;
+    color: #1e293b;
+    font-size: 13px;
+    cursor: pointer;
+    outline: none;
+    transition: border-color 0.15s, box-shadow 0.15s;
+}
+
+.positioning-control select:hover {
+    border-color: #94a3b8;
+}
+
+.positioning-control select:focus {
+    border-color: #3b82f6;
+    box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.15);
+}
+
+.positioning-control select:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+}
+
+#positioning-status {
+    min-height: 14px;
+    color: #64748b;
+    font-size: 11px;
+}
+
+
+/* ========================================
+   BUTTONS
+   ======================================== */
+
+.tool-button,
+.sidebar-toggle {
+    border: 1px solid #cbd5e1;
+    background: #fff;
+    color: #334155;
+    transition:
+        background 0.15s ease,
+        border-color 0.15s ease,
+        box-shadow 0.15s ease,
+        transform 0.15s ease;
+}
+
+.tool-button:hover,
+.sidebar-toggle:hover {
+    background: #f1f5f9;
+    border-color: #94a3b8;
+    box-shadow: 0 3px 8px rgba(0, 0, 0, 0.12);
+}
+
+.tool-button:active,
+.sidebar-toggle:active {
+    background: #e2e8f0;
+    box-shadow: none;
+}
+
+.tool-button:focus-visible,
+.sidebar-toggle:focus-visible {
+    outline: 3px solid rgba(59, 130, 246, 0.35);
+    outline-offset: 2px;
+}
+
+.tool-button:disabled,
+.sidebar-toggle:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+    box-shadow: none;
+}
+
+
+/* ========================================
+   SIDEBAR TOGGLE BUTTON
+   ======================================== */
+
+.sidebar-toggle {
+    border-radius: 8px 0 0 8px;
+    font-size: 22px;
+    font-weight: 600;
+}
+
+
+/* ========================================
+   RESET BUTTON
+   ======================================== */
+
+.reset-button {
+    min-height: 36px;
+    border-radius: 7px;
+    font-weight: 600;
+}
+

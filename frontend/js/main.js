@@ -1,7 +1,9 @@
 import {
     getMap,
     getMapSvg,
-    getZones
+    getZones,
+    getPositioningMode,
+    setPositioningMode
 } from "./api.js";
 
 import {
@@ -68,12 +70,71 @@ function refreshSidebar() {
     });
 }
 
+async function initPositioningMode() {
+    const select = document.getElementById("positioning-mode");
+    const status = document.getElementById("positioning-status");
+
+    if (!select || !status) {
+        console.error("Не найден переключатель режима позиционирования");
+        return;
+    }
+
+    try {
+        const data = await getPositioningMode();
+
+        select.value = data.mode;
+
+        select.addEventListener("change", async () => {
+            const selectedMode = select.value;
+
+            select.disabled = true;
+            status.textContent = "Сохранение...";
+
+            try {
+                const result = await setPositioningMode(selectedMode);
+
+                select.value = result.mode;
+                status.textContent = "Режим изменён";
+
+                console.log("Режим позиционирования:", result.mode);
+
+            } catch (error) {
+                console.error("Ошибка переключения режима:", error);
+
+                status.textContent = "Ошибка переключения";
+
+                // Возвращаем фактический режим backend.
+                try {
+                    const current = await getPositioningMode();
+                    select.value = current.mode;
+                } catch (refreshError) {
+                    console.error(
+                        "Не удалось получить текущий режим:",
+                        refreshError
+                    );
+                }
+
+            } finally {
+                select.disabled = false;
+            }
+        });
+
+    } catch (error) {
+        console.error("Ошибка загрузки режима:", error);
+        status.textContent = "Не удалось загрузить режим";
+        select.disabled = true;
+    }
+}
+
 
 // Инициализация приложения
 async function init() {
     initSidebarToggle();
 
     try {
+
+        await initPositioningMode();
+
         const mapContainer = document.getElementById("map");
 
         if (!mapContainer) {
