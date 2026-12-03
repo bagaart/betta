@@ -67,3 +67,10 @@ class DetectionPacket(BaseModel):
     timestamp: float | None = None
 
     measurements: dict[str, float] = Field(default_factory=dict)
+
+class PositioningModeRequest(BaseModel):
+    mode: Literal["zone", "trilateration"]
+
+class PositioningModeResponse(BaseModel):
+    mode: Literal["zone", "trilateration"]
+    available_modes: list[str]
