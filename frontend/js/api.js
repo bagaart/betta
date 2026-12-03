@@ -10,7 +10,7 @@ export async function getMap() {
 
 
 export async function getMapSvg(file) {
-    const response = await fetch(file);
+    const response = await fetch(file, { cache: "no-store" });
 
     if (!response.ok) {
         throw new Error(`Не удалось загрузить SVG: ${response.status}`);
@@ -20,11 +20,11 @@ export async function getMapSvg(file) {
 }
 
 
-export async function getZones() {
-    const response = await fetch("/api/zones");
+export async function getLayout() {
+    const response = await fetch("/api/map/layout", { cache: "no-store" });
 
     if (!response.ok) {
-        throw new Error(`Не удалось загрузить зоны: ${response.status}`);
+        throw new Error(`Не удалось загрузить схему: ${response.status}`);
     }
 
     return response.json();

@@ -108,7 +108,7 @@ export function initMapDragging() {
         }
 
         // Не начинаем перемещение при нажатии на зону
-        if (event.target.closest(".map-zone")) {
+        if (event.target.closest(".map-zone, .floor-vertex")) {
             return;
         }
 

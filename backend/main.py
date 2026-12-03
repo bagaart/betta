@@ -13,7 +13,7 @@ from backend.models import Scanner
 from backend.mqtt import MQTTAdapter
 from backend.positioning.zone_positioner import ZonePositioner
 from backend.services.detection_service import DetectionService
-from backend.storage.map_layout import LayoutConflict, LayoutUpdate, MapLayout
+from backend.storage.map_layout import LayoutConflict, LayoutUpdate, MapLayout, PositionUpdate
 from backend.storage.tag_storage import TagStore
 
 logging.basicConfig(
@@ -61,11 +61,15 @@ async def cleanup_loop(tag_store: TagStore):
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     config = load_config()
-    app.state.map_layout = MapLayout(DATA_DIR / "map_layout.sqlite3")
+    app.state.map_layout = MapLayout(
+        DATA_DIR / "map_layout.sqlite3", config.zones, config.mappings,
+        width=MAP_WIDTH, height=MAP_HEIGHT,
+    )
+    _, zones, mappings, _ = app.state.map_layout.load()
 
     positioner = ZonePositioner(
-        zones=config.zones,
-        mappings=config.mappings,
+        zones=zones,
+        mappings=mappings,
     )
 
     tag_store = TagStore()
@@ -79,6 +83,7 @@ async def lifespan(app: FastAPI):
         handler=detection_service.handle_detection,
     )
 
+    app.state.detection_service = detection_service
     app.state.config = config
     app.state.tag_store = tag_store
 
@@ -122,32 +127,27 @@ async def get_map():
 
 @app.get("/api/zones")
 def get_zones():
-    return app.state.map_layout.load(app.state.config.zones)[1]
+    return app.state.map_layout.load()[1]
 
 
 @app.get("/api/map/layout")
 def get_layout():
-    revision, zones = app.state.map_layout.load(app.state.config.zones)
-    return {"revision": revision, "zones": zones}
+    revision, zones, mappings, floors = app.state.map_layout.load()
+    return {"revision": revision, "zones": zones, "bindings": mappings, "floors": floors}
 
 
 @app.put("/api/map/layout")
-def save_layout(update: LayoutUpdate):
-    zones = {zone.id: zone for zone in app.state.config.zones}
-    for zone_id, point in update.positions.items():
-        zone = zones.get(zone_id)
-        if zone is None:
-            raise HTTPException(422, f"Зона {zone_id} не найдена")
-        if not (
-            0 <= point.x <= MAP_WIDTH - zone.shape.width
-            and 0 <= point.y <= MAP_HEIGHT - zone.shape.height
-        ):
-            raise HTTPException(422, f"Стол «{zone.name}» выходит за границы карты")
+async def save_layout(update: LayoutUpdate | PositionUpdate):
     try:
-        revision = app.state.map_layout.save(update)
+        revision, zones, mappings, floors = app.state.map_layout.save(
+            update, width=MAP_WIDTH, height=MAP_HEIGHT
+        )
     except LayoutConflict:
         raise HTTPException(409, "Карта уже изменилась. Отмените правки и откройте редактор снова.")
-    return {"revision": revision}
+    except ValueError as error:
+        raise HTTPException(422, str(error)) from error
+    app.state.detection_service.positioner = ZonePositioner(zones=zones, mappings=mappings)
+    return {"revision": revision, "zones": zones, "bindings": mappings, "floors": floors}
 
 
 @app.get("/api/map/file")
@@ -160,6 +160,7 @@ async def get_map_file():
     return FileResponse(
         map_path,
         media_type="image/svg+xml",
+        headers={"Cache-Control": "no-cache"},
     )
 
 @app.websocket("/ws/tags")
@@ -191,13 +192,17 @@ async def tags_websocket(websocket: WebSocket):
 
 @app.get("/")
 async def index():
-    return FileResponse(FRONTEND_DIR / "index.html")
+    return FileResponse(
+        FRONTEND_DIR / "index.html",
+        headers={"Cache-Control": "no-cache"},
+    )
 
 
 @app.get("/style.css")
 async def style():
     return FileResponse(
         FRONTEND_DIR / "css" / "style.css",
+        headers={"Cache-Control": "no-cache"},
     )
 
 
@@ -205,4 +210,5 @@ async def style():
 async def javascript(filename: str):
     return FileResponse(
         FRONTEND_DIR / "js" / filename,
+        headers={"Cache-Control": "no-cache"},
     )

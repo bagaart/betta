@@ -1,6 +1,6 @@
 from typing import Literal
 
-from pydantic import BaseModel, Field, ConfigDict
+from pydantic import BaseModel, Field, FiniteFloat
 
 class Position(BaseModel):
     x: float
@@ -20,7 +20,22 @@ class RectangleShape(BaseModel):
     width: float = Field(gt=0)
     height: float = Field(gt=0)
 
+DEFAULT_FLOOR_ID = "floor-1"
+
+
+class RoomPoint(BaseModel):
+    x: FiniteFloat
+    y: FiniteFloat
+
+
+class Floor(BaseModel):
+    id: str
+    name: str
+    outline: list[RoomPoint] = Field(min_length=3, max_length=100)
+
+
 class Zone(BaseModel):
+    floor_id: str = DEFAULT_FLOOR_ID
     id: str
     name: str
     shape: RectangleShape
