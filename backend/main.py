@@ -5,7 +5,7 @@ import time
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import FastAPI, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse
 
 from backend.config import AppConfig
@@ -13,6 +13,7 @@ from backend.models import Scanner
 from backend.mqtt import MQTTAdapter
 from backend.positioning.zone_positioner import ZonePositioner
 from backend.services.detection_service import DetectionService
+from backend.storage.map_layout import LayoutConflict, LayoutUpdate, MapLayout
 from backend.storage.tag_storage import TagStore
 
 logging.basicConfig(
@@ -26,6 +27,8 @@ logger = logging.getLogger(__name__)
 BASE_DIR = Path(__file__).resolve().parent
 DATA_DIR = BASE_DIR / 'data'
 FRONTEND_DIR = BASE_DIR.parent / "frontend"
+MAP_WIDTH = 20
+MAP_HEIGHT = 10
 
 print("========== PATH CHECK ==========")
 print("MAIN FILE:", Path(__file__).resolve())
@@ -58,6 +61,7 @@ async def cleanup_loop(tag_store: TagStore):
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     config = load_config()
+    app.state.map_layout = MapLayout(DATA_DIR / "map_layout.sqlite3")
 
     positioner = ZonePositioner(
         zones=config.zones,
@@ -111,14 +115,39 @@ async def get_map():
     return {
         "id": "main-map",
         "name": "Main map",
-        "width": 20,
-        "height": 10,
+        "width": MAP_WIDTH,
+        "height": MAP_HEIGHT,
         "file": "/api/map/file",
     }
 
 @app.get("/api/zones")
-async def get_zones():
-    return app.state.config.zones
+def get_zones():
+    return app.state.map_layout.load(app.state.config.zones)[1]
+
+
+@app.get("/api/map/layout")
+def get_layout():
+    revision, zones = app.state.map_layout.load(app.state.config.zones)
+    return {"revision": revision, "zones": zones}
+
+
+@app.put("/api/map/layout")
+def save_layout(update: LayoutUpdate):
+    zones = {zone.id: zone for zone in app.state.config.zones}
+    for zone_id, point in update.positions.items():
+        zone = zones.get(zone_id)
+        if zone is None:
+            raise HTTPException(422, f"Зона {zone_id} не найдена")
+        if not (
+            0 <= point.x <= MAP_WIDTH - zone.shape.width
+            and 0 <= point.y <= MAP_HEIGHT - zone.shape.height
+        ):
+            raise HTTPException(422, f"Стол «{zone.name}» выходит за границы карты")
+    try:
+        revision = app.state.map_layout.save(update)
+    except LayoutConflict:
+        raise HTTPException(409, "Карта уже изменилась. Отмените правки и откройте редактор снова.")
+    return {"revision": revision}
 
 
 @app.get("/api/map/file")

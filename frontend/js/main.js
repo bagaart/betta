@@ -25,6 +25,7 @@ import {
     clearTagSelection,
     selectTagById
 } from "./tags.js";
+import { initMapEditor } from "./map-editor.js";
 
 
 // Управление боковой панелью
@@ -99,14 +100,17 @@ async function init() {
         initMapDragging();
 
         // Отображаем зоны
-        renderZones(
-            svg,
-            zones,
-            zone => {
+        function showZones(currentZones) {
+            selectedZone = null;
+            clearZoneSidebar();
+            renderZones(svg, currentZones, zone => {
                 selectedZone = zone;
                 refreshSidebar();
-            }
-        );
+            });
+        }
+
+        showZones(zones);
+        initMapEditor(svg, showZones);
 
         // Подключаем получение меток
         connectTags(
