@@ -158,10 +158,13 @@ async function init() {
             svgText
         );
 
+        initToolbarToggle();
+
         // Подключаем масштабирование
         initMapControls();
         // Подключаем перемещение карты
         initMapDragging();
+
 
         // Отображаем зоны
         function showZones(currentZones, onZoneSelected) {
@@ -234,6 +237,28 @@ async function init() {
             `;
         }
     }
+}
+
+function initToolbarToggle() {
+    const toolbar = document.querySelector(".map-toolbar");
+    const toggle = document.getElementById("toolbar-toggle");
+
+    if (!toolbar || !toggle) {
+        return;
+    }
+
+    toggle.addEventListener("click", () => {
+        const collapsed = toolbar.classList.toggle("collapsed");
+
+        toggle.textContent = collapsed ? "☰" : "×";
+        toggle.title = collapsed
+            ? "Показать панель управления"
+            : "Скрыть панель управления";
+        toggle.setAttribute(
+            "aria-label",
+            toggle.title
+        );
+    });
 }
 
 
