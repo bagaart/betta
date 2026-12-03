@@ -1,11 +1,15 @@
-import sqlite3
 import json
+import math
+import re
+import sqlite3
 from contextlib import closing
 from pathlib import Path
 
 from pydantic import BaseModel, Field, FiniteFloat
 
-from backend.models import DEFAULT_FLOOR_ID, Floor, RectangleShape, RoomPoint, ScannerZoneMapping, Zone
+from backend.models import (
+    DEFAULT_FLOOR_ID, Floor, Position, RectangleShape, RoomPoint, Scanner, ScannerZoneMapping, Zone,
+)
 from backend.room_geometry import contains_table, valid_outline
 
 
@@ -25,6 +29,12 @@ class LayoutUpdate(BaseModel):
     floors: list[Floor] | None = None
 
 
+class ScannerUpdate(BaseModel):
+    revision: int = Field(ge=0)
+    scanners: list[Scanner]
+    bindings: list[ScannerZoneMapping]
+
+
 class LayoutConflict(Exception):
     pass
 
@@ -32,7 +42,7 @@ class LayoutConflict(Exception):
 class MapLayout:
     def __init__(
         self, path: Path, zones: list[Zone], mappings: list[ScannerZoneMapping],
-        *, width: float = 20, height: float = 10
+        *, scanners: list[Scanner] | None = None, width: float = 20, height: float = 10
     ):
         self.path = path
         with closing(self._connect()) as db, db:
@@ -44,6 +54,17 @@ class MapLayout:
                 )
             """)
             db.execute("INSERT OR IGNORE INTO layout_revision VALUES (1, 0)")
+            if not db.execute("SELECT 1 FROM sqlite_master WHERE name = 'scanners'").fetchone():
+                db.execute("""
+                    CREATE TABLE scanners (
+                        id TEXT PRIMARY KEY,
+                        name TEXT NOT NULL,
+                        x REAL NOT NULL,
+                        y REAL NOT NULL,
+                        scanner_range REAL NOT NULL CHECK (scanner_range > 0)
+                    )
+                """)
+                self._write_scanners(db, scanners or [])
             db.execute("""
                 CREATE TABLE IF NOT EXISTS floors (
                     id TEXT PRIMARY KEY,
@@ -103,6 +124,88 @@ class MapLayout:
         db = sqlite3.connect(self.path)
         db.execute("PRAGMA foreign_keys = ON")
         return db
+
+    @staticmethod
+    def _read_scanners(db):
+        return [
+            Scanner(id=scanner_id, name=name, position=Position(x=x, y=y), range=scanner_range)
+            for scanner_id, name, x, y, scanner_range in db.execute(
+                "SELECT id, name, x, y, scanner_range FROM scanners ORDER BY id"
+            )
+        ]
+
+    @staticmethod
+    def _write_scanners(db, scanners):
+        db.executemany("""
+            INSERT INTO scanners (id, name, x, y, scanner_range) VALUES (?, ?, ?, ?, ?)
+            ON CONFLICT (id) DO UPDATE SET
+                name = excluded.name, x = excluded.x, y = excluded.y,
+                scanner_range = excluded.scanner_range
+        """, [
+            (scanner.id, scanner.name, scanner.position.x, scanner.position.y, scanner.range)
+            for scanner in scanners
+        ])
+
+    def get_scanners(self) -> list[Scanner]:
+        with closing(self._connect()) as db:
+            return self._read_scanners(db)
+
+    def _scanner_layout(self, db):
+        return {
+            "revision": self._revision(db),
+            "scanners": self._read_scanners(db),
+            "bindings": self._read_mappings(db),
+            "zones": self._read_zones(db),
+            "floors": self._read_floors(db),
+        }
+
+    def get_scanner_layout(self):
+        with closing(self._connect()) as db, db:
+            db.execute("BEGIN")
+            return self._scanner_layout(db)
+
+    def save_scanner_layout(self, update: ScannerUpdate):
+        with closing(self._connect()) as db, db:
+            db.execute("BEGIN IMMEDIATE")
+            if update.revision != self._revision(db):
+                raise LayoutConflict
+
+            scanners = {scanner.id: scanner for scanner in update.scanners}
+            if len(scanners) != len(update.scanners):
+                raise ValueError("ID сканеров должны быть уникальными")
+            for scanner in scanners.values():
+                if not re.fullmatch(r"[A-Za-z0-9._-]{1,64}", scanner.id):
+                    raise ValueError(f"Недопустимый MQTT ID: {scanner.id}")
+                if not scanner.name.strip() or len(scanner.name) > 100:
+                    raise ValueError(f"Введите название сканера {scanner.id} до 100 символов")
+                if not all(map(math.isfinite, (scanner.position.x, scanner.position.y, scanner.range))):
+                    raise ValueError(f"Для сканера {scanner.id} нужны конечные координаты и дальность")
+
+            zone_ids = {zone.id for zone in self._read_zones(db)}
+            bound_scanners = set()
+            bound_zones = set()
+            for binding in update.bindings:
+                if binding.scanner_id not in scanners or binding.zone_id not in zone_ids:
+                    raise ValueError("Сканер или стол из привязки не найден")
+                if binding.scanner_id in bound_scanners or binding.zone_id in bound_zones:
+                    raise ValueError("Каждый сканер и каждый стол могут участвовать только в одной привязке")
+                bound_scanners.add(binding.scanner_id)
+                bound_zones.add(binding.zone_id)
+
+            removed_scanners = {scanner.id for scanner in self._read_scanners(db)} - scanners.keys()
+            for binding in self._read_mappings(db):
+                if binding.scanner_id in removed_scanners:
+                    raise ValueError(f"Сначала отвяжите сканер {binding.scanner_id} от стола")
+
+            self._write_scanners(db, update.scanners)
+            db.execute("DELETE FROM scanner_zone_bindings")
+            db.executemany(
+                "INSERT INTO scanner_zone_bindings VALUES (?, ?)",
+                [(binding.scanner_id, binding.zone_id) for binding in update.bindings],
+            )
+            db.executemany("DELETE FROM scanners WHERE id = ?", [(scanner_id,) for scanner_id in removed_scanners])
+            db.execute("UPDATE layout_revision SET revision = revision + 1 WHERE id = 1")
+            return self._scanner_layout(db)
 
     @staticmethod
     def _read_floors(db):

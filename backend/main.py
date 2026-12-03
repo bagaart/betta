@@ -18,7 +18,7 @@ from backend.mqtt import MQTTAdapter
 from backend.positioning.positioning_manager import PositioningManager
 from backend.positioning.zone_positioner import ZonePositioner
 from backend.services.detection_service import DetectionService
-from backend.storage.map_layout import LayoutConflict, LayoutUpdate, MapLayout, PositionUpdate
+from backend.storage.map_layout import LayoutConflict, LayoutUpdate, MapLayout, PositionUpdate, ScannerUpdate
 from backend.storage.tag_storage import TagStore
 from backend.positioning.measurement_buffer import MeasurementBuffer
 from backend.positioning.trilateration_positioner import TrilaterationPositioner
@@ -63,7 +63,7 @@ async def lifespan(app: FastAPI):
     config = load_config()
     app.state.map_layout = MapLayout(
         DATA_DIR / "map_layout.sqlite3", config.zones, config.mappings,
-        width=MAP_WIDTH, height=MAP_HEIGHT,
+        scanners=config.scanners, width=MAP_WIDTH, height=MAP_HEIGHT,
     )
     _, zones, mappings, _ = app.state.map_layout.load()
 
@@ -75,7 +75,7 @@ async def lifespan(app: FastAPI):
     measurement_buffer = MeasurementBuffer()
 
     trilateration_positioner = TrilaterationPositioner(
-        scanners=config.scanners,
+        scanners=app.state.map_layout.get_scanners(),
         measurement_buffer=measurement_buffer,
     )
 
@@ -98,7 +98,6 @@ async def lifespan(app: FastAPI):
         handler=detection_service.handle_detection,
     )
 
-    app.state.config = config
     app.state.tag_store = tag_store
     app.state.positioning_manager = positioning_manager
 
@@ -127,8 +126,35 @@ async def lifespan(app: FastAPI):
 app = FastAPI(lifespan=lifespan)
 
 @app.get("/api/scanners", response_model=list[Scanner])
-async def get_scanners():
-    return app.state.config.scanners
+def get_scanners():
+    return app.state.map_layout.get_scanners()
+
+@app.get("/api/admin/scanners")
+def get_scanner_layout():
+    return app.state.map_layout.get_scanner_layout()
+
+
+@app.put("/api/admin/scanners")
+async def save_scanner_layout(update: ScannerUpdate):
+    try:
+        layout = app.state.map_layout.save_scanner_layout(update)
+    except LayoutConflict:
+        raise HTTPException(409, "Конфигурация уже изменилась. Отмените правки и загрузите её снова.")
+    except ValueError as error:
+        raise HTTPException(422, str(error)) from error
+
+    manager: PositioningManager = app.state.positioning_manager
+    manager.register_positioner(
+        "zone", ZonePositioner(zones=layout["zones"], mappings=layout["bindings"]),
+    )
+    trilateration = manager.positioners["trilateration"]
+    if trilateration.scanners != {scanner.id: scanner for scanner in layout["scanners"]}:
+        manager.register_positioner("trilateration", TrilaterationPositioner(
+            scanners=layout["scanners"],
+            measurement_buffer=MeasurementBuffer(),
+        ))
+    return layout
+
 
 @app.get("/api/map")
 async def get_map():
@@ -212,6 +238,18 @@ async def index():
     return FileResponse(
         FRONTEND_DIR / "index.html",
         headers={"Cache-Control": "no-cache"},
+    )
+
+
+@app.get("/admin")
+async def scanner_admin():
+    return FileResponse(FRONTEND_DIR / "admin.html", headers={"Cache-Control": "no-cache"})
+
+
+@app.get("/admin.css")
+async def scanner_admin_style():
+    return FileResponse(
+        FRONTEND_DIR / "css" / "admin.css", headers={"Cache-Control": "no-cache"},
     )
 
 

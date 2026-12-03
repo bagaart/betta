@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Сканеры · Betta</title>
+    <link rel="stylesheet" href="/admin.css">
+</head>
+<body>
+    <header class="site-header">
+        <nav class="shell nav" aria-label="Разделы Betta">
+            <a class="brand" href="/">Betta</a>
+            <a href="/">Карта</a>
+            <a href="/admin" aria-current="page">Сканеры</a>
+        </nav>
+    </header>
+    <main class="shell">
+        <div class="page-title">
+            <h1>Сканеры</h1>
+            <button type="button" class="primary" id="add-scanner" disabled>Добавить сканер</button>
+        </div>
+        <div class="workspace">
+            <section class="card catalog" aria-labelledby="registry-title">
+                <div class="card-header">
+                    <h2 id="registry-title">Реестр</h2>
+                    <button type="button" id="reload-scanners">Обновить</button>
+                </div>
+                <p id="scanner-empty" class="empty">Загрузка сканеров…</p>
+                <ul id="scanner-list" aria-label="Зарегистрированные сканеры"></ul>
+            </section>
+            <section class="card details" aria-labelledby="details-title">
+                <div class="card-header"><h2 id="details-title">Настройки</h2></div>
+                <p class="empty" id="scanner-placeholder">Выберите сканер или добавьте новый.</p>
+                <form id="scanner-form" hidden>
+                    <fieldset id="scanner-fields">
+                        <label for="scanner-name">Название</label>
+                        <input id="scanner-name" maxlength="100" required>
+                        <label for="scanner-id">MQTT ID</label>
+                        <input id="scanner-id" pattern="[A-Za-z0-9._\-]{1,64}" maxlength="64"
+                            spellcheck="false" aria-describedby="scanner-id-help" required>
+                        <p id="scanner-id-help" class="hint">ID из топика ips/scanners/&lt;ID&gt;/detections.</p>
+                        <label for="scanner-zone">Стол</label>
+                        <select id="scanner-zone"></select>
+                        <fieldset class="coordinates">
+                            <legend>Координаты для позиционирования</legend>
+                            <div class="field-row">
+                                <div><label for="scanner-x">X</label><input id="scanner-x" type="number" step="any" required></div>
+                                <div><label for="scanner-y">Y</label><input id="scanner-y" type="number" step="any" required></div>
+                                <div><label for="scanner-range">Дальность</label><input id="scanner-range" type="number" step="any" required></div>
+                            </div>
+                        </fieldset>
+                        <p id="scanner-delete-hint" class="hint" hidden>Чтобы удалить сканер, снимите привязку и сохраните.</p>
+                        <div class="actions">
+                            <button class="primary" type="submit">Сохранить</button>
+                            <button id="cancel-scanner" type="button">Отмена</button>
+                            <button id="delete-scanner" class="danger" type="button" hidden>Удалить</button>
+                        </div>
+                    </fieldset>
+                </form>
+            </section>
+        </div>
+        <p id="scanner-status" role="status" aria-live="polite"></p>
+    </main>
+    <script type="module" src="/js/scanner-admin.js"></script>
+</body>
+</html>
