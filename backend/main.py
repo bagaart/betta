@@ -22,6 +22,8 @@ from backend.storage.map_layout import LayoutConflict, LayoutUpdate, MapLayout, 
 from backend.storage.tag_storage import TagStore
 from backend.positioning.measurement_buffer import MeasurementBuffer
 from backend.positioning.trilateration_positioner import TrilaterationPositioner
+from backend.positioning.rssi_filter import RSSIFilter
+from backend.positioning.rssi_distance import RSSIDistanceEstimator
 
 logging.basicConfig(
     level=logging.INFO,
@@ -53,6 +55,31 @@ def load_config() -> AppConfig:
         mappings=mappings,
     )
 
+def create_trilateration_positioner(scanners):
+    measurement_buffer = MeasurementBuffer(
+        window_seconds=2.0,
+        max_measurements=100,
+    )
+
+    rssi_filter = RSSIFilter(
+        window_size=5,
+        alpha=0.3,
+        outlier_threshold_db=8.0,
+        mad_multiplier=3.0,
+    )
+
+    distance_estimator = RSSIDistanceEstimator(
+        reference_rssi=-59.0,
+        path_loss_exponent=2.0,
+    )
+
+    return TrilaterationPositioner(
+        scanners=scanners,
+        measurement_buffer=measurement_buffer,
+        distance_estimator=distance_estimator,
+        rssi_filter=rssi_filter,
+    )
+
 async def cleanup_loop(tag_store: TagStore):
     while True:
         tag_store.cleanup_expired()
@@ -72,11 +99,8 @@ async def lifespan(app: FastAPI):
         mappings=mappings,
     )
 
-    measurement_buffer = MeasurementBuffer()
-
-    trilateration_positioner = TrilaterationPositioner(
+    trilateration_positioner = create_trilateration_positioner(
         scanners=app.state.map_layout.get_scanners(),
-        measurement_buffer=measurement_buffer,
     )
 
     positioning_manager = PositioningManager(
@@ -148,11 +172,13 @@ async def save_scanner_layout(update: ScannerUpdate):
         "zone", ZonePositioner(zones=layout["zones"], mappings=layout["bindings"]),
     )
     trilateration = manager.positioners["trilateration"]
-    if trilateration.scanners != {scanner.id: scanner for scanner in layout["scanners"]}:
-        manager.register_positioner("trilateration", TrilaterationPositioner(
-            scanners=layout["scanners"],
-            measurement_buffer=MeasurementBuffer(),
-        ))
+    if trilateration.scanners != {
+        scanner.id: scanner for scanner in layout["scanners"]
+    }:
+        manager.register_positioner(
+            "trilateration",
+            create_trilateration_positioner(layout["scanners"]),
+        )
     return layout
 
 
