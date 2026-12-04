@@ -3,11 +3,16 @@ import asyncio
 import json
 import math
 import random
+import sys
 import time
 from pathlib import Path
 
 import aiomqtt
 
+
+# ============================================================
+# CONFIGURATION
+# ============================================================
 
 ROOT_DIR = Path(__file__).resolve().parent
 DATA_DIR = ROOT_DIR / "backend" / "data"
@@ -16,155 +21,305 @@ MQTT_HOST = "localhost"
 MQTT_PORT = 1883
 
 UPDATE_INTERVAL = 0.5
-TAGS_PER_ZONE = 2
 
-# Параметры модели RSSI — должны совпадать
-# с настройками RSSIDistanceEstimator на сервере.
+# RSSI model parameters
 RSSI_AT_1M = -59.0
 PATH_LOSS_EXPONENT = 2.0
-RSSI_NOISE = 1.0
 
-MOVEMENT_STEP = 0.15
-MIN_DISTANCE = 0.1
+# Gaussian noise parameters
+FAST_NOISE_SIGMA = 2.0
+SLOW_NOISE_SIGMA = 1.5
+NOISE_CORRELATION = 0.85
+
+# Additional noise depending on distance
+DISTANCE_NOISE_FACTOR = 0.15
+
+# Maximum simulation distance
+SIMULATION_RANGE = 10.0
+
+# Fixed tag coordinates
+FIXED_TAGS = {
+    "tag-001": {"x": 5.0, "y": 2.0},
+    "tag-002": {"x": 5.0, "y": 8.0},
+    "tag-003": {"x": 15.0, "y": 2.0},
+    "tag-004": {"x": 15.0, "y": 8.0},
+}
 
 
-def load_json(filename):
-    with open(DATA_DIR / filename, encoding="utf-8") as file:
+# ============================================================
+# RSSI MODEL
+# ============================================================
+
+class RSSIModel:
+    """
+    BLE RSSI simulation model.
+
+    Combines:
+    1. Log-distance path loss model.
+    2. Correlated Gaussian noise (AR(1)).
+    3. Fast Gaussian fluctuations.
+    4. Distance-dependent noise.
+
+    Each tag/scanner pair has independent noise state.
+    """
+
+    def __init__(
+        self,
+        rssi_at_1m: float = RSSI_AT_1M,
+        path_loss_exponent: float = PATH_LOSS_EXPONENT,
+        fast_noise_sigma: float = FAST_NOISE_SIGMA,
+        slow_noise_sigma: float = SLOW_NOISE_SIGMA,
+        correlation: float = NOISE_CORRELATION,
+        distance_noise_factor: float = DISTANCE_NOISE_FACTOR,
+    ):
+        if not 0 <= correlation < 1:
+            raise ValueError(
+                "correlation must be in range [0, 1)"
+            )
+
+        if fast_noise_sigma < 0 or slow_noise_sigma < 0:
+            raise ValueError("Noise sigma cannot be negative")
+
+        if distance_noise_factor < 0:
+            raise ValueError(
+                "distance_noise_factor cannot be negative"
+            )
+
+        self.rssi_at_1m = rssi_at_1m
+        self.path_loss_exponent = path_loss_exponent
+
+        self.fast_noise_sigma = fast_noise_sigma
+        self.slow_noise_sigma = slow_noise_sigma
+        self.correlation = correlation
+        self.distance_noise_factor = distance_noise_factor
+
+        # Stores slow noise for each tag/scanner pair
+        self.slow_noise = {}
+
+    def calculate(
+        self,
+        tag_id: str,
+        scanner_id: str,
+        distance: float,
+    ) -> float:
+
+        distance = max(distance, 0.1)
+
+        # ----------------------------------------------------
+        # 1. Base RSSI using log-distance path loss model
+        # ----------------------------------------------------
+
+        mean_rssi = (
+            self.rssi_at_1m
+            - 10
+            * self.path_loss_exponent
+            * math.log10(distance)
+        )
+
+        # ----------------------------------------------------
+        # 2. Slow correlated Gaussian noise (AR(1))
+        # ----------------------------------------------------
+
+        key = (tag_id, scanner_id)
+
+        previous_noise = self.slow_noise.get(key, 0.0)
+
+        alpha = self.correlation
+
+        new_noise = (
+            alpha * previous_noise
+            + math.sqrt(1 - alpha ** 2)
+            * random.gauss(0, self.slow_noise_sigma)
+        )
+
+        self.slow_noise[key] = new_noise
+
+        # ----------------------------------------------------
+        # 3. Fast Gaussian noise
+        # ----------------------------------------------------
+
+        fast_sigma = (
+            self.fast_noise_sigma
+            + self.distance_noise_factor * distance
+        )
+
+        fast_noise = random.gauss(0, fast_sigma)
+
+        # ----------------------------------------------------
+        # 4. Calculate final RSSI
+        # ----------------------------------------------------
+
+        rssi = mean_rssi + new_noise + fast_noise
+
+        return rssi
+
+
+# ============================================================
+# UTILITY FUNCTIONS
+# ============================================================
+
+def load_json(filename: str):
+    with open(
+        DATA_DIR / filename,
+        encoding="utf-8",
+    ) as file:
         return json.load(file)
 
 
-def distance_between(x1, y1, x2, y2):
-    return math.hypot(x2 - x1, y2 - y1)
+def distance_between(
+    x1: float,
+    y1: float,
+    x2: float,
+    y2: float,
+) -> float:
 
-
-def calculate_rssi(distance):
-    distance = max(distance, MIN_DISTANCE)
-
-    rssi = (
-        RSSI_AT_1M
-        - 10 * PATH_LOSS_EXPONENT * math.log10(distance)
+    return math.hypot(
+        x2 - x1,
+        y2 - y1,
     )
 
-    return rssi + random.uniform(-RSSI_NOISE, RSSI_NOISE)
+
+def create_tags():
+    """Creates four tags with fixed coordinates."""
+
+    return [
+        {
+            "id": tag_id,
+            "x": coords["x"],
+            "y": coords["y"],
+        }
+        for tag_id, coords in FIXED_TAGS.items()
+    ]
 
 
-def create_tags(zones, mappings):
-    zone_by_id = {
-        zone["id"]: zone
-        for zone in zones
-    }
-
-    tags = []
-    tag_number = 1
-
-    for mapping in mappings:
-        zone_id = mapping["zone_id"]
-
-        if zone_id not in zone_by_id:
-            print(f"Предупреждение: зона {zone_id} не найдена")
-            continue
-
-        zone = zone_by_id[zone_id]
-        shape = zone["shape"]
-
-        center_x = shape["x"] + shape["width"] / 2
-        center_y = shape["y"] + shape["height"] / 2
-
-        for _ in range(TAGS_PER_ZONE):
-            tags.append({
-                "id": f"tag-{tag_number:03d}",
-                "zone": zone,
-                "x": center_x + random.uniform(-0.3, 0.3),
-                "y": center_y + random.uniform(-0.3, 0.3),
-            })
-
-            tag_number += 1
-
-    return tags
-
-
-def move_tag(tag):
-    shape = tag["zone"]["shape"]
-
-    new_x = tag["x"] + random.uniform(
-        -MOVEMENT_STEP,
-        MOVEMENT_STEP
-    )
-
-    new_y = tag["y"] + random.uniform(
-        -MOVEMENT_STEP,
-        MOVEMENT_STEP
-    )
-
-    tag["x"] = max(
-        shape["x"],
-        min(new_x, shape["x"] + shape["width"])
-    )
-
-    tag["y"] = max(
-        shape["y"],
-        min(new_y, shape["y"] + shape["height"])
-    )
-
+# ============================================================
+# MAIN SIMULATION
+# ============================================================
 
 async def main():
+
     scanners = load_json("scanners.json")
-    zones = load_json("zones.json")
-    mappings = load_json("scanner_zone_mapping.json")
 
     if len(scanners) < 3:
         raise ValueError(
-            "Для трилатерации необходимо минимум 3 сканера"
+            "Trilateration requires at least 3 scanners"
         )
 
-    tags = create_tags(zones, mappings)
+    tags = create_tags()
 
-    if not tags:
-        raise ValueError("Не удалось создать метки для эмуляции")
+    # Initialize RSSI model
+    rssi_model = RSSIModel()
 
-    print("Эмулятор трилатерации запущен")
-    print(f"Сканеров: {len(scanners)}")
-    print(f"Зон: {len(zones)}")
-    print(f"Меток: {len(tags)}")
-    print(f"Интервал обновления: {UPDATE_INTERVAL} сек.")
-    print(f"Уровень шума RSSI: ±{RSSI_NOISE} dBm")
-    print("-" * 50)
+    # --------------------------------------------------------
+    # Print configuration
+    # --------------------------------------------------------
+
+    print("=" * 70)
+    print("BLE RSSI EMULATOR / TRILATERATION")
+    print("=" * 70)
+
+    print(f"Scanners: {len(scanners)}")
+    print(f"Tags: {len(tags)}")
+
+    print(f"Update interval: {UPDATE_INTERVAL} sec")
+    print(f"Simulation range: {SIMULATION_RANGE} m")
+
+    print("\nRSSI MODEL:")
+    print(f"RSSI at 1 meter: {RSSI_AT_1M} dBm")
+    print(f"Path loss exponent: {PATH_LOSS_EXPONENT}")
+
+    print(f"Fast noise sigma: {FAST_NOISE_SIGMA} dBm")
+    print(f"Slow noise sigma: {SLOW_NOISE_SIGMA} dBm")
+    print(f"Noise correlation: {NOISE_CORRELATION}")
+    print(f"Distance noise factor: {DISTANCE_NOISE_FACTOR}")
+
+    # --------------------------------------------------------
+    # Print scanner coordinates
+    # --------------------------------------------------------
+
+    print("\nSCANNER COORDINATES:")
+
+    for scanner in scanners:
+
+        position = scanner["position"]
+
+        print(
+            f"{scanner['id']} | "
+            f"X={position['x']:.2f} | "
+            f"Y={position['y']:.2f}"
+        )
+
+    # --------------------------------------------------------
+    # Print tag coordinates
+    # --------------------------------------------------------
+
+    print("\nFIXED TAG COORDINATES:")
+
+    for tag in tags:
+
+        print(
+            f"{tag['id']} | "
+            f"X={tag['x']:.2f} | "
+            f"Y={tag['y']:.2f}"
+        )
+
+    print("\nSTARTING MQTT TRANSMISSION")
+    print("=" * 70)
+
+    # --------------------------------------------------------
+    # MQTT connection
+    # --------------------------------------------------------
 
     async with aiomqtt.Client(
         MQTT_HOST,
-        port=MQTT_PORT
+        port=MQTT_PORT,
     ) as client:
 
-        while True:
-            for tag in tags:
-                # Реальные координаты используются только
-                # внутри эмулятора.
-                move_tag(tag)
+        iteration = 0
 
-                detected_scanners = 0
+        while True:
+
+            iteration += 1
+
+            print(f"\nCYCLE #{iteration}")
+
+            # ------------------------------------------------
+            # Iterate over tags and scanners
+            # ------------------------------------------------
+
+            for tag in tags:
 
                 for scanner in scanners:
+
+                    scanner_position = scanner["position"]
+
                     distance = distance_between(
-                        scanner["position"]["x"],
-                        scanner["position"]["y"],
+                        scanner_position["x"],
+                        scanner_position["y"],
                         tag["x"],
                         tag["y"],
                     )
 
-                    # Не отправляем измерения за пределами
-                    # радиуса обнаружения сканера.
-                    if distance > scanner["range"]:
+                    # Ignore scanners outside simulation range
+                    if distance > SIMULATION_RANGE:
                         continue
 
-                    detected_scanners += 1
+                    # ----------------------------------------
+                    # Generate RSSI
+                    # ----------------------------------------
 
-                    rssi = round(
-                        calculate_rssi(distance),
-                        2,
+                    rssi = rssi_model.calculate(
+                        tag_id=tag["id"],
+                        scanner_id=scanner["id"],
+                        distance=distance,
                     )
 
-                    # Сервер получает только RSSI.
-                    # Координаты метки не передаются.
+                    rssi = round(rssi, 2)
+
+                    # ----------------------------------------
+                    # Create MQTT payload
+                    # ----------------------------------------
+
                     payload = {
                         "schema_version": 1,
                         "tag_id": tag["id"],
@@ -175,36 +330,55 @@ async def main():
                     }
 
                     topic = (
-                        f"ips/scanners/{scanner['id']}/detections"
+                        f"ips/scanners/"
+                        f"{scanner['id']}/detections"
                     )
+
+                    # ----------------------------------------
+                    # Publish MQTT message
+                    # ----------------------------------------
 
                     await client.publish(
                         topic,
                         json.dumps(payload),
                     )
 
+                    # ----------------------------------------
+                    # Print measurement
+                    # ----------------------------------------
+
                     print(
                         f"{tag['id']} | "
                         f"{scanner['id']} | "
-                        f"RSSI: {rssi:6.2f} dBm | "
-                        f"Расстояние: {distance:.2f} м"
+                        f"RSSI: {rssi:7.2f} dBm | "
+                        f"Distance: {distance:.2f} m | "
+                        f"True position: "
+                        f"({tag['x']:.2f}, {tag['y']:.2f})"
                     )
 
-                if detected_scanners < 3:
-                    print(
-                        f"{tag['id']} | "
-                        f"Обнаружена только {detected_scanners} "
-                        f"сканерами — недостаточно для трилатерации"
-                    )
+            print("-" * 70)
 
-            print("-" * 50)
             await asyncio.sleep(UPDATE_INTERVAL)
 
 
+# ============================================================
+# ENTRY POINT
+# ============================================================
+
 if __name__ == "__main__":
-    if hasattr(asyncio, "WindowsSelectorEventLoopPolicy"):
+
+    if sys.platform == "win32":
+
         asyncio.set_event_loop_policy(
             asyncio.WindowsSelectorEventLoopPolicy()
         )
 
-    asyncio.run(main())
+    try:
+        asyncio.run(main())
+
+    except KeyboardInterrupt:
+        print("\nEmulator stopped by user.")
+
+    except aiomqtt.MqttError as error:
+        print(f"\nMQTT connection error: {error}")
+        raise

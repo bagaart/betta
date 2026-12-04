@@ -7,13 +7,19 @@ class Anchor:
     x: float
     y: float
     distance: float
+    weight: float = 1.0
 
 class TrilaterationSolver:
-    def __init__(self, min_scanners: int =3):
+    def __init__(self, min_scanners: int =3, geometry_threshold: float = 1e-6,):
         if min_scanners < 3:
             raise ValueError("min_scanners must be at least 3")
+        if geometry_threshold <= 0:
+            raise ValueError(
+                "geometry_threshold must be positive"
+            )
 
         self.min_scanners = min_scanners
+        self.geometry_threshold = geometry_threshold
 
     def solve(self, anchors: Sequence[Anchor]) -> tuple[float, float]:
         if len(anchors) < self.min_scanners:
@@ -22,13 +28,27 @@ class TrilaterationSolver:
             )
 
         for anchor in anchors:
-            values = (anchor.x, anchor.y, anchor.distance)
+            values = (
+                anchor.x,
+                anchor.y,
+                anchor.distance,
+                anchor.weight,
+            )
 
-            if not all(math.isfinite(value) for value in values):
-                raise ValueError("Anchor values must be finite")
+            if not all(math.isfinite(v) for v in values):
+                raise ValueError(
+                    "Anchor values must be finite"
+                )
 
-            if anchor.distance < 0:
-                raise ValueError("Distance cannot be negative")
+            if anchor.distance <= 0:
+                raise ValueError(
+                    "Distance must be greater than zero"
+                )
+
+            if anchor.weight <= 0:
+                raise ValueError(
+                    "Anchor weight must be greater than zero"
+                )
 
         reference = anchors[0]
 
@@ -39,6 +59,7 @@ class TrilaterationSolver:
         a11 = 0.0
         a12 = 0.0
         a22 = 0.0
+
         b1 = 0.0
         b2 = 0.0
 
@@ -58,23 +79,39 @@ class TrilaterationSolver:
                     - y1 ** 2
             )
 
-            a11 += row_x * row_x
-            a12 += row_x * row_y
-            a22 += row_y * row_y
+            weight = anchor.weight
 
-            b1 += row_x * target
-            b2 += row_y * target
+            a11 += weight * row_x * row_x
+            a12 += weight * row_x * row_y
+            a22 += weight * row_y * row_y
+
+            b1 += weight * row_x * target
+            b2 += weight * row_y * target
 
         determinant = a11 * a22 - a12 * a12
 
-        scale = max(a11 * a22, a12 * a12, 1.0)
+        scale = max(
+            a11 * a22,
+            a12 * a12,
+            1.0,
+        )
 
-        if abs(determinant) < 1e-12 * scale:
+        if determinant <= self.geometry_threshold * scale:
             raise ValueError(
                 "Scanner positions are degenerate for 2D trilateration"
             )
 
-        x = (b1 * a22 - b2 * a12) / determinant
-        y = (a11 * b2 - a12 * b1) / determinant
+        x = (
+                    b1 * a22 - b2 * a12
+            ) / determinant
+
+        y = (
+                    a11 * b2 - a12 * b1
+            ) / determinant
+
+        if not math.isfinite(x) or not math.isfinite(y):
+            raise ValueError(
+                "Calculated position is not finite"
+            )
 
         return x, y

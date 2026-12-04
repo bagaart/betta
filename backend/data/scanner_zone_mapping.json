@@ -14,5 +14,13 @@
   {
     "scanner_id": "scanner-4",
     "zone_id": "zone-4"
+  },
+  {
+    "scanner_id": "scanner-5",
+    "zone_id": "zone-5"
+  },
+  {
+    "scanner_id": "scanner-6",
+    "zone_id": "zone-6"
   }
 ]
