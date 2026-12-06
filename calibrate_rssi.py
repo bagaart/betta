@@ -15,7 +15,7 @@ MQTT_HOST = "localhost"
 MQTT_PORT = 1883
 MQTT_TOPIC = "ips/scanners/+/detections"
 
-DEFAULT_DURATION = 120
+DEFAULT_DURATION = 30
 
 logging.basicConfig(
     level=logging.INFO,

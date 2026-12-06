@@ -16,6 +16,7 @@ from backend.models import (
 )
 from backend.mqtt import MQTTAdapter
 from backend.positioning.positioning_manager import PositioningManager
+from backend.positioning.trilateration_solver import TrilaterationSolver
 from backend.positioning.zone_positioner import ZonePositioner
 from backend.services.detection_service import DetectionService
 from backend.storage.map_layout import LayoutConflict, LayoutUpdate, MapLayout, PositionUpdate, ScannerUpdate
@@ -55,6 +56,7 @@ def load_config() -> AppConfig:
         mappings=mappings,
     )
 
+
 def create_trilateration_positioner(scanners):
     measurement_buffer = MeasurementBuffer(
         window_seconds=2.0,
@@ -69,8 +71,14 @@ def create_trilateration_positioner(scanners):
     )
 
     distance_estimator = RSSIDistanceEstimator(
-        reference_rssi=-59.0,
-        path_loss_exponent=2.0,
+        config_path=DATA_DIR / "scanner_calibration.json"
+    )
+
+    solver = TrilaterationSolver(
+        min_scanners=3,
+        max_iterations=100,
+        tolerance=1e-6,
+        huber_delta=0.5,
     )
 
     return TrilaterationPositioner(
@@ -78,6 +86,7 @@ def create_trilateration_positioner(scanners):
         measurement_buffer=measurement_buffer,
         distance_estimator=distance_estimator,
         rssi_filter=rssi_filter,
+        solver=solver,
     )
 
 async def cleanup_loop(tag_store: TagStore):

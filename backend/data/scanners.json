@@ -2,25 +2,25 @@
   {
     "id": "scanner-1",
     "name": "Сканер 1",
-    "position": { "x": 4.5, "y": 2.5 },
+    "position": {  "x": 0, "y": 0 },
     "range": 10.0
   },
   {
     "id": "scanner-2",
     "name": "Сканер 2",
-    "position": { "x": 4.5, "y": 7.5 },
+    "position": {  "x": 0, "y": 4.5 },
     "range": 10.0
   },
   {
     "id": "scanner-3",
     "name": "Сканер 3",
-    "position": { "x": 10.0, "y": 2.5 },
+    "position": { "x": 4.5, "y": 0.0 },
     "range": 10.0
   },
   {
     "id": "scanner-4",
     "name": "Сканер 4",
-    "position": { "x": 10.0, "y": 7.5 },
+    "position": { "x": 4.5, "y": 4.5 },
     "range": 10.0
   },
   {
