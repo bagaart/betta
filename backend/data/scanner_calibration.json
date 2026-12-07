@@ -1,0 +1,9 @@
+{
+  "default": {
+    "reference_rssi": -59.0,
+    "path_loss_exponent": 2.0
+  },
+  "scanners": {
+
+  }
+}
